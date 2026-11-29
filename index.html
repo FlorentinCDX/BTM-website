@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Beckmann Transport Models</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Beckmann Transport Models (NeurIPS 2026): flow matching without time, exact transport to the data, and one-step maps learned without a teacher.">
+<meta property="og:title" content="Beckmann Transport Models: From Autonomous Flows to One-Step Maps">
+<meta property="og:description" content="Remove time from flow matching, conserve probability, learn a one-step map. NeurIPS 2026.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script>
+  window.MathJax = { tex: { inlineMath: [["$", "$"], ["\\(", "\\)"]] }, svg: { fontCache: "global" } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="venue"><span>NeurIPS 2026</span><span class="dot"></span><span>Sydney</span></div>
+  <h1 class="title">Beckmann Transport Models</h1>
+  <p class="subtitle">From Autonomous Flows to One-Step Maps</p>
+  <div class="authors">
+    <span>Lee Cheuk-Kit<sup>1</sup></span><span>Florentin Coeurdoux<sup>2</sup></span><span>Yuyuan Chen<sup>1</sup></span>
+    <span>Sophia Tang<sup>3</sup></span><span>Peter Potaptchik<sup>4</sup></span><span>Yilun Du<sup>1</sup></span>
+    <span>Michael S. Albergo<sup>1</sup></span><span>Eric Vanden-Eijnden<sup>2,5</sup></span>
+  </div>
+  <div class="affils">
+    <span><sup>1</sup>Harvard University</span><span><sup>2</sup>Capital Fund Management</span>
+    <span><sup>3</sup>University of Pennsylvania</span><span><sup>4</sup>University of Oxford</span><span><sup>5</sup>New York University</span>
+  </div>
+  <nav class="links" aria-label="Paper resources">
+    <a class="btn" href="https://arxiv.org/abs/2608.01692"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1h7l3 3v11H3zM9.5 2v2.5H12z"/></svg>Paper</a>
+    <a class="btn ghost" href="https://openreview.net/pdf/2e88c045551078d2aab7b03117d41dc17c1c229b.pdf">OpenReview</a>
+    <a class="btn ghost" href="https://github.com/OWNER/beckmann-transport-models"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5.5 4 1.5 8l4 4 1-1-3-3 3-3zm5 0-1 1 3 3-3 3 1 1 4-4z"/></svg>Code</a>
+    <a class="btn ghost" href="https://github.com/OWNER/beckmann-transport-models/blob/main/notebooks/btm_tutorial.ipynb">Tutorial notebook</a>
+    <a class="btn ghost" href="assets/BTM_poster.pdf">Poster</a>
+    <a class="btn ghost" href="#cite">BibTeX</a>
+  </nav>
+  <div class="gradient-rule" role="presentation"></div>
+</header>
+
+<!-- ======================= HERO ======================= -->
+<div class="hero">
+  <div class="stage"><canvas id="hero" aria-label="Animation: Gaussian noise particles follow one time-free velocity field and stop on five weighted data points"></canvas></div>
+  <div class="hero-side">
+    <p class="lede">Flow matching learns a velocity that changes with time. <strong>BTM learns one velocity field $b(x)$ with no time input.</strong> Noise follows it until it stops on the data, and every data point receives exactly its share of the noise.</p>
+    <div class="bars" id="hero-bars" aria-label="Fraction of particles reaching each data point, against its weight"></div>
+    <p class="caption">Live: 2,000 Gaussian samples follow the exact BTM field to five atoms with weights 0.30, 0.30, 0.15, 0.15, 0.10. The bars count arrivals; the ticks mark the target weights.</p>
+  </div>
+</div>
+
+<div class="ideas">
+  <div class="idea"><h3>Remove time.</h3><p>Same interpolant, same regression loss as flow matching. The network just never sees $s$. The learned field is the time average of the flow-matching fields.</p></div>
+  <div class="idea"><h3>Conserve probability.</h3><p>The field carries a Beckmann flux from noise to data, $\nabla\!\cdot j=\mu_0-\mu_1$. Following it lands <em>exactly</em> on the data, with the right mass at every destination.</p></div>
+  <div class="idea"><h3>Learn a one-step map.</h3><p>The endpoint map $T$ is constant along the flow. That gives a stop-gradient loss to learn $T$ directly: one network call per sample, no teacher.</p></div>
+</div>
+
+<!-- ======================= 1 ======================= -->
+<section class="s" id="stationary">
+  <div class="col">
+    <div class="s-head"><span class="s-num">1</span><h2>From flow matching to stationary transport</h2></div>
+    <p>Draw noise $x_0\sim\mu_0$, data $x_1\sim\mu_1$ and $s\sim U[0,1]$, and form the straight interpolant $I_s=\alpha_s x_0+(1-\alpha_s)x_1$. Flow matching regresses a time-dependent field on the path velocity $\dot I_s$. BTM uses the very same loss and only hides $s$ from the network:</p>
+    <div class="tbl">
+      <table class="cmp">
+        <thead><tr><th></th><th>Flow matching</th><th>BTM</th></tr></thead>
+        <tbody>
+          <tr><td>field</td><td>$b_s(x)=\mathbb E[\dot I_s\mid I_s=x]$</td><td>$b(x)=\mathbb E_{s}[\dot I_s\mid I_s=x]$</td></tr>
+          <tr><td>loss</td><td>$\mathbb E\,|b_s(I_s)-\dot I_s|^2$</td><td>$\mathbb E\,|b(I_s)-\dot I_s|^2$</td></tr>
+          <tr><td>sampler</td><td>$\dot X_s=b_s(X_s)$, $s\in[0,1]$</td><td>$\dot X_t=b(X_t)$ until it stops</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="eq">
+      $$b(x)=\frac{\int_0^1\mu_s(x)\,b_s(x)\,ds}{\int_0^1\mu_s(x)\,ds}=\frac{j(x)}{\nu(x)}$$
+      <p>A time average of the flow-matching fields $b_s$, each weighted by $\mu_s(x)$, the density of $I_s$ at $x$.</p>
+    </div>
+    <p>Flow matching moves the density $\mu_s$ with $b_s$, which is the continuity equation. Integrating it over time removes $s$ and leaves a stationary balance law. The current $j$ is created by the noise and absorbed by the data, with no mass lost in between:</p>
+    <div class="eq">$$\partial_s\mu_s+\nabla\!\cdot(\mu_s b_s)=0\quad\xrightarrow{\ \int_0^1 ds\ }\quad \nabla\!\cdot j=\mu_0-\mu_1 .$$</div>
+    <p class="note">The flow $\dot X_t=b(X_t)$ runs on its own clock $t$. It is not the interpolant time $s$, and different particles arrive at different times.</p>
+  </div>
+</section>
+
+<!-- ======================= 2 ======================= -->
+<section class="s" id="exact">
+  <div class="col">
+    <div class="s-head"><span class="s-num">2</span><h2>Exact transport</h2></div>
+    <p><strong>Theorem.</strong> For Gaussian noise, a straight interpolant and data on a compact manifold of codimension at least two (points, curves, image manifolds), the BTM flow reaches the data in finite time, and its endpoint map $T$ pushes the noise exactly onto the data: $T_\sharp\mu_0=\mu_1$.</p>
+    <p>The reason is conservation. Colour every starting point by where it ends: these are the <em>basins</em> $B_k=T^{-1}(a_k)$. No current crosses a basin boundary and none escapes to infinity, so the noise mass inside each basin equals the data mass at its end, $\mu_0(B_k)=p_k$. Move the weights below. The basins reshape so that this stays true.</p>
+  </div>
+  <div class="fig">
+    <div class="fig-grid">
+      <div class="panel">
+        <div class="disk"><canvas id="basins" class="clickable" tabindex="0" aria-label="Basins of attraction of the exact BTM field; shading shows the Gaussian noise density"></canvas></div>
+        <p class="readout" id="basins-readout">Hover a basin to compare its noise mass with its weight.</p>
+      </div>
+      <div class="panel" style="align-self:center">
+        <div class="bars" id="basins-bars"></div>
+        <p class="caption">Gaussian mass $\mu_0(B_k)$ of each basin (bars), computed from the exact population field, against the weight $p_k$ (ticks).</p>
+        <div class="slider-grid" id="weight-sliders"></div>
+        <div class="controls"><button class="btn ghost" id="reset-weights" type="button">Reset weights</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="col">
+    <p class="note"><strong>Why codimension two?</strong> In codimension one (a curve in the plane, a surface in space), the same balance law only fixes the jump of the flux across the target, so a current can pass straight through it. Points in the plane, or any data zero-padded with two extra coordinates, are safe.</p>
+  </div>
+</section>
+
+<!-- ======================= 3 ======================= -->
+<section class="s" id="electrostatics">
+  <div class="col">
+    <div class="s-head"><span class="s-num">3</span><h2>An electrostatic picture</h2></div>
+    <p>Restrict the same loss to gradient fields $b=\nabla\phi$. The minimiser solves a Poisson equation, $\nabla\!\cdot(\nu\nabla\phi)=\mu_0-\mu_1$. This is electrostatics. The noise is a positive charge and the data a negative one, so field lines run from noise to data. $\nu$ plays the permittivity of the medium. Along trajectories, $\tfrac{d}{dt}\phi(X_t)=|\nabla\phi|^2\ge 0$, so there are no closed orbits.</p>
+    <p>With $\nu\equiv1$ the field has a closed form, the <strong>Coulomb field</strong> of the charge $\mu_0-\mu_1$. It is a sampler that needs no training at all, closely related to Poisson Flow models. It is a different current with the same source and sinks, so it is also exact: its basins differ from the BTM basins, but they hold the same masses.</p>
+  </div>
+  <div class="fig">
+    <div class="fig-grid">
+      <div class="panel"><h3>Coulomb, $\nu\equiv1$ (closed form)</h3><div class="disk"><canvas id="coulomb" aria-label="Basins and field lines of the Coulomb field"></canvas></div><p class="readout" id="coulomb-readout"></p></div>
+      <div class="panel"><h3>BTM (time-free flow matching)</h3><div class="disk"><canvas id="btm-side" aria-label="Basins and field lines of the BTM field"></canvas></div><p class="readout" id="btm-side-readout"></p></div>
+    </div>
+  </div>
+  <div class="col">
+    <figure class="img paper"><img src="img/fig9_coulomb.png" alt="Density of a Swiss-roll target in five dimensions and of particles transported by the Coulomb field" width="1280" height="640">
+      <figcaption>Training-free Coulomb transport onto a Swiss roll embedded in $d=5$: reference (left) and transported particles (right). The target term of the field is estimated from a fresh minibatch of 1,000 data points at every step; no network is involved.</figcaption></figure>
+  </div>
+</section>
+
+<!-- ======================= 4 ======================= -->
+<section class="s" id="eqm">
+  <div class="col">
+    <div class="s-head"><span class="s-num">4</span><h2>A consistent Equilibrium Matching</h2></div>
+    <p>Equilibrium Matching (EqM) also learns a time-free field. It pairs the linear path with a shrunk target $c_s(x_1-x_0)$, where $c_s=(1-s)^\kappa$ makes the field vanish on the data. That target is no longer the velocity of the path, so the balance $\nabla\!\cdot(\nu b)=\mu_0-\mu_1$ is lost. The flow still reaches the data, but with the wrong weights.</p>
+    <p>BTM keeps the schedule inside the interpolant instead, $\alpha_s=(1-s)^{1+\kappa}$, and regresses on $\dot I_s$. The field still vanishes on the data, and the weights are exact for every $\kappa$. Drag $\kappa$:</p>
+  </div>
+  <div class="fig">
+    <div class="controls"><label for="kappa">schedule exponent $\kappa$ <input type="range" id="kappa" min="0" max="0.9" step="0.1" value="0.8"></label><span class="chip num" id="kappa-val">κ = 0.8</span></div>
+    <div class="fig-grid">
+      <div class="panel"><h3>BTM loss</h3><div class="disk"><canvas id="eqm-btm" aria-label="Basins of the BTM field"></canvas></div><div class="bars" id="eqm-btm-bars"></div><p class="readout" id="eqm-btm-readout"></p></div>
+      <div class="panel"><h3>EqM loss</h3><div class="disk"><canvas id="eqm-eqm" aria-label="Basins of the Equilibrium Matching field"></canvas></div><div class="bars" id="eqm-eqm-bars"></div><p class="readout" id="eqm-eqm-readout"></p></div>
+    </div>
+    <p class="caption" style="text-align:center">Both fields are exact population minimisers of their loss, computed in your browser. Trained networks agree: at $\kappa=0.8$ the mass error is 0.003 for BTM and 0.105 for EqM (<code>scripts/fig3_basins.py</code>).</p>
+  </div>
+  <div class="col">
+    <p>The fix costs nothing: same architecture, same training budget, same sampler. Only the regression target changes. On class-conditional ImageNet 256×256 it also improves sample quality:</p>
+    <div class="stack">
+      <figure class="img"><img src="img/imagenet_samples.jpg" alt="Ten class-conditional ImageNet samples: eagle, goldfish, bee-eater, green snake, crocodile, jay, newt, indigo bunting, axolotl, sea snake" width="1304" height="524"><figcaption>Curated samples, EqM-XL/2 architecture trained with the BTM loss.</figcaption></figure>
+      <div class="tbl"><table class="cmp">
+        <thead><tr><th>ImageNet 256, XL/2</th><th>Field</th><th class="r">FID ↓</th></tr></thead>
+        <tbody><tr><td>SiT</td><td>time-dependent</td><td class="r">2.06</td></tr>
+          <tr><td>EqM</td><td>time-free</td><td class="r">1.90</td></tr>
+          <tr class="hi"><td>BTM</td><td>time-free</td><td class="r">1.87</td></tr></tbody>
+      </table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 5 ======================= -->
+<section class="s" id="self-consistency">
+  <div class="col">
+    <div class="s-head"><span class="s-num">5</span><h2>Self-consistency of the endpoint map</h2></div>
+    <p>Follow $b$ from $x$ until it stops and call the endpoint $T(x)$. Every point along the way ends at the same place, $T(X_t(x))=T(x)$. Two conditions therefore pin $T$ down:</p>
+    <div class="eq" style="text-align:left">
+      <p style="margin:0"><strong style="color:var(--rust)">(i)</strong> constant along the flow: $\;b\cdot\nabla T=0$</p>
+      <p><strong style="color:var(--rust)">(ii)</strong> identity on the data: $\;T(x_1)=x_1$</p>
+    </div>
+    <p>Click anywhere in the disk to start a trajectory. The marked points are $X_{t_1}(x)$ and $X_{t_2}(x)$; all three share the same endpoint.</p>
+  </div>
+  <div class="fig">
+    <div class="disk"><canvas id="selfcons" class="clickable" tabindex="0" aria-label="Click to draw a trajectory of the BTM flow and its endpoint"></canvas></div>
+    <p class="readout" id="selfcons-readout"></p>
+  </div>
+</section>
+
+<!-- ======================= 6 ======================= -->
+<section class="s" id="flow-map">
+  <div class="col">
+    <div class="s-head"><span class="s-num">6</span><h2>Flow-map BTM: one step</h2></div>
+    <p>Learn $T$ directly from the interpolant, with no pretrained flow and no time input ($\mathrm{sg}$ is stop-gradient):</p>
+    <div class="eq">$$\mathcal L(\theta)=\mathbb E\,\big|T_\theta(I_s)-\mathrm{sg}\big[T_\theta(I_s)+\dot I_s\!\cdot\!\nabla T_\theta(I_s)\big]\big|^2+\lambda\,\mathbb E\,|T_\theta(x_1)-x_1|^2$$</div>
+    <ul class="tight">
+      <li>The first term enforces (i). The stop-gradient target is one Euler step of the flow-map equation $\partial_t X_t=b\cdot\nabla X_t$, and on average $\dot I_s$ plays the role of $b$. At the true map the update vanishes.</li>
+      <li>The second term enforces (ii). It pins $T$ to the identity on the data, which selects the endpoint map.</li>
+    </ul>
+    <p>Sampling is one forward pass, $x=T_\theta(x_0)$. A learned map can stop a little short of the data. Since the exact map satisfies $T\circ T=T$, applying the network again sharpens the samples:</p>
+  </div>
+  <div class="fig">
+    <div class="controls"><div class="seg" role="group" aria-label="Number of map applications" id="iter-seg">
+      <button type="button" data-k="0" aria-pressed="false">noise $x_0$</button><button type="button" data-k="1" aria-pressed="true">$T(x_0)$</button><button type="button" data-k="2" aria-pressed="false">$T^2(x_0)$</button><button type="button" data-k="3" aria-pressed="false">$T^3(x_0)$</button>
+    </div></div>
+    <div class="fig-grid">
+      <div class="panel"><div class="disk"><canvas id="iterates" aria-label="Samples of a learned one-step map and its iterates"></canvas></div></div>
+      <div class="panel" style="align-self:center"><div class="bars" id="iter-bars"></div><p class="readout" id="iter-readout"></p>
+        <p class="caption">A 2D map trained for 5,000 steps with the loss above (2,500 samples shown). One call already sends the noise to the right atoms in the right proportions; repeated calls pull the stragglers between atoms onto the data.</p></div>
+    </div>
+  </div>
+  <div class="col">
+    <figure class="img paper"><img src="img/fig4_spiral_flow_vs_map.png" alt="Spiral target in six dimensions: target, autonomous flow, one and three applications of a learned map, and one application of a longer-trained map">
+      <figcaption>Spiral embedded in $d=6$. From left: target; the autonomous flow of $b$; one and three applications of a partially trained map; one application after longer training. The map is evaluated 1 or 3 times instead of integrating an ODE.</figcaption></figure>
+    <p>At scale, flow-map BTM gives one-step ImageNet generation without guidance and without a teacher:</p>
+    <div class="tbl"><table class="cmp">
+      <thead><tr><th>ImageNet 256, no guidance</th><th class="r">NFE</th><th>time input</th><th class="r">FID ↓</th></tr></thead>
+      <tbody><tr><td>iCT (consistency)</td><td class="r">1</td><td>yes</td><td class="r">30.10</td></tr>
+        <tr class="hi"><td>flow-map BTM, XL/2</td><td class="r">1</td><td>no</td><td class="r">17.58</td></tr>
+        <tr><td>flow-map BTM, iterated</td><td class="r">2 / 5</td><td>no</td><td class="r">17.04 / 16.53</td></tr></tbody>
+    </table></div>
+  </div>
+</section>
+
+<!-- ======================= Beckmann ======================= -->
+<section class="s" id="beckmann">
+  <div class="col">
+    <div class="s-head"><span class="s-num">7</span><h2>Why “Beckmann”</h2></div>
+    <p>In 1952 Martin Beckmann wrote optimal transport as a flux problem: find a current $j$ with $\nabla\cdot j=\mu_0-\mu_1$ and least total mass $\int|j|$, whose value is the Wasserstein-1 distance. BTM gives these static currents a dynamics. Benamou–Brenier turns Monge–Kantorovich transport into a time-dependent flow; following $b=j/\nu$ turns a Beckmann current into an autonomous one.</p>
+    <div class="eq">
+      <div class="analogy">
+        <span class="hd">Static</span><span class="hd"></span><span class="hd">Dynamic</span>
+        <span>Monge–Kantorovich transport</span><span class="arr">⟷</span><span>Benamou–Brenier (time-dependent flow)</span>
+        <span>Beckmann transportation</span><span class="arr">⟷</span><span class="ours">Beckmann Transport Models (autonomous flow)</span>
+      </div>
+    </div>
+    <p>The flow-matching current is admissible but not optimal. Its cost is bounded by the action of the original time-dependent flow:</p>
+    <div class="eq">$$W_1^2(\mu_0,\mu_1)\le\Big(\int|j_{\rm FM}|\,dx\Big)^2\le\int\frac{|j_{\rm FM}|^2}{\nu}\,dx\le\int_0^1\!\!\int|b_s|^2\,d\mu_s\,ds .$$</div>
+  </div>
+</section>
+
+<!-- ======================= Code ======================= -->
+<section class="s" id="code">
+  <div class="col">
+    <div class="s-head"><span class="s-num">8</span><h2>Code</h2></div>
+    <p>The repository has a self-contained <strong>2D tutorial notebook</strong> (BTM flow, the EqM comparison and flow-map BTM; a few minutes on a laptop CPU) and scripts that reproduce every low-dimensional figure of the paper. Both losses fit in a few lines of PyTorch:</p>
+<pre class="code"><span class="c"># BTM: the flow-matching loss, without time input</span>
+s = torch.rand(n, 1)
+I = alpha(s) * x0 + (1 - alpha(s)) * x1
+dI = dalpha(s) * (x0 - x1)                       <span class="c"># dI/ds</span>
+loss = ((b(I) - dI) ** 2).sum(1).mean()
+
+<span class="c"># Flow-map BTM: stop-gradient transport term + boundary term</span>
+out = T(I)
+<span class="k">with</span> torch.no_grad():
+    _, dT = torch.func.jvp(T, (I,), (dI,))       <span class="c"># dI . grad T(I)</span>
+    target = out + dT                            <span class="c"># stop-gradient target</span>
+transport = ((out - target) ** 2).sum(1).mean()
+boundary = ((T(x1) - x1) ** 2).sum(1).mean()     <span class="c"># T = id on the data</span>
+loss = transport + lam * boundary</pre>
+    <div class="links"><a class="btn" href="https://github.com/OWNER/beckmann-transport-models">GitHub repository</a><a class="btn ghost" href="https://github.com/OWNER/beckmann-transport-models/blob/main/notebooks/btm_tutorial.ipynb">Open the tutorial</a></div>
+  </div>
+</section>
+
+<!-- ======================= Follow-up ======================= -->
+<section class="s" id="followup">
+  <div class="col">
+    <div class="followup">
+      <h3>Follow-up: Scalable Beckmann Maps</h3>
+      <p>Scalable Beckmann Maps (SBM) extend flow-map BTM with classifier-free guidance and a training recipe that scales: one-step FID 1.6 on ImageNet 256, with 3.2× fewer FLOPs than Improved MeanFlow, plus text-to-image and world models.</p>
+      <div class="links"><a class="btn ghost" href="https://tullebulle.github.io/projects/sbm/">Project page</a><a class="btn ghost" href="https://arxiv.org/abs/2611.28286">arXiv 2611.28286</a><a class="btn ghost" href="https://github.com/shiyiwang958/Scalable-Beckmann-Maps">Code</a></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= Cite ======================= -->
+<section class="s" id="cite">
+  <div class="col">
+    <div class="s-head"><span class="s-num">9</span><h2>Citation</h2></div>
+    <div class="bib">
+<pre class="code" id="bibtex">@inproceedings{lee2026beckmann,
+  title     = {Beckmann Transport Models: From Autonomous Flows to One-Step Maps},
+  author    = {Lee, Cheuk-Kit and Coeurdoux, Florentin and Chen, Yuyuan and Tang, Sophia
+               and Potaptchik, Peter and Du, Yilun and Albergo, Michael S.
+               and Vanden-Eijnden, Eric},
+  booktitle = {Advances in Neural Information Processing Systems},
+  year      = {2026}
+}</pre>
+      <button class="copy" id="copy-bib" type="button">Copy</button>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="col">
+    <p>Beckmann Transport Models, NeurIPS 2026. Interactive figures compute the exact population fields for a Gaussian source and five weighted atoms directly in your browser. Beckmann, M. (1952), <em>A continuous model of transportation</em>, Econometrica 20(4).</p>
+  </div>
+</footer>
+</div>
+
+<script src="js/field.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

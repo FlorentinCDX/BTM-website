@@ -10,7 +10,7 @@ To publish with GitHub Pages: push this folder to a repository and enable Pages 
 
 - `js/field.js` computes the exact population fields (BTM, EqM, Coulomb) for a Gaussian source and five weighted atoms. It is a port of `btm/exact.py` from the code repository.
 - `js/main.js` drives the interactive figures.
-- `data/map_iterates.json` holds samples of a learned one-step map and its iterates, exported by `scripts/fig2_iterated_map.py`.
+- `data/map_iterates.js` holds samples of a learned one-step map and its iterates, exported by `scripts/fig2_iterated_map.py`.
 - `img/` holds figure 4 from the code repository and the ImageNet samples from the paper.
 
 Before publishing, replace `OWNER` in `index.html` with the GitHub owner of the code repository.

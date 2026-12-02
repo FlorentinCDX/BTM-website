@@ -302,8 +302,8 @@
     function draw(pts) {
       const v = setup(canvas, 2.3), c = v.ctx; c.fillStyle = C.bg; c.fillRect(0, 0, v.W, v.W);
       diskClip(v); diskOutline(v); drawAtoms(v, P0, true);
-      c.fillStyle = C.ink; c.globalAlpha = 0.35;
-      for (const q of pts) c.fillRect(v.X(q[0]) - v.dpr, v.Y(q[1]) - v.dpr, 2 * v.dpr, 2 * v.dpr);
+      c.fillStyle = C.ink; c.globalAlpha = 0.4; const r = 1.5 * v.dpr;
+      for (const q of pts) c.fillRect(v.X(q[0]) - r, v.Y(q[1]) - r, 2 * r, 2 * r);
       c.globalAlpha = 1;
     }
     function show(newK) {
@@ -320,8 +320,8 @@
       anim = requestAnimationFrame(tick);
     }
     btns.forEach((b) => b.addEventListener("click", () => show(+b.dataset.k)));
-    fetch("data/map_iterates.json").then((r) => r.json()).then((d) => { data = d; show(1); })
-      .catch(() => { $("iter-readout").textContent = "Could not load the learned-map samples (data/map_iterates.json)."; });
+    data = window.MAP_ITERATES;
+    if (data) show(1); else $("iter-readout").textContent = "Could not load the learned-map samples (data/map_iterates.js).";
     return () => { if (cur) draw(cur); };
   }
 

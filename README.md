@@ -14,4 +14,4 @@ To publish with GitHub Pages: push this folder to a repository and enable Pages 
 - `data/map_iterates.js` holds samples of a learned one-step map and its iterates, exported by `scripts/fig2_iterated_map.py`.
 - `img/` holds the ImageNet samples from the paper.
 
-Before publishing, replace `OWNER` in `index.html` with the GitHub owner of the code repository.
+Code repository: https://github.com/FlorentinCDX/Beckmann-Transport-Models

@@ -157,8 +157,6 @@ input[type="range"] { accent-color: var(--accent); width: 9.5rem; }
 .seg button + button { border-left: 1px solid var(--ink); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .chip { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; font: 600 0.8rem/1.4 var(--f-display); background: var(--panel-2); color: var(--ink-2); }
-.chip.good { background: color-mix(in srgb, var(--teal) 22%, transparent); color: var(--teal); }
-.chip.bad { background: color-mix(in srgb, var(--rust) 22%, transparent); color: var(--rust); }
 
 figure.img { margin: 0; display: grid; gap: 0.55rem; }
 figure.img img { width: 100%; height: auto; display: block; border-radius: 3px; }
@@ -167,14 +165,8 @@ figcaption { font: 400 0.86rem/1.5 var(--f-display); color: var(--muted); }
 
 .split { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1.6rem; align-items: center; }
 
-/* ---------- analogy, code, bibtex ---------- */
-.analogy { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.5rem 1rem; align-items: center; font: 500 1rem/1.35 var(--f-display); }
-.analogy .hd { font: 700 0.78rem/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
-.analogy .arr { color: var(--muted); text-align: center; }
-.analogy .ours { color: var(--accent); font-weight: 700; }
+/* ---------- code, bibtex ---------- */
 pre.code { background: var(--code-bg); border-radius: 4px; padding: 1rem 1.1rem; overflow-x: auto; line-height: 1.5; margin: 0; color: var(--ink); }
-pre.code .c { color: var(--muted); }
-pre.code .k { color: var(--rust); }
 .bib { position: relative; }
 .copy { position: absolute; top: 0.55rem; right: 0.55rem; font: 600 0.8rem/1 var(--f-display); padding: 0.4rem 0.7rem; border-radius: 999px; border: 1px solid var(--ink-2); background: var(--bg); color: var(--ink); cursor: pointer; }
 .followup { background: var(--panel); border-radius: 4px; padding: 1.3rem 1.4rem; display: grid; gap: 0.6rem; }
@@ -191,8 +183,5 @@ mjx-container[display="true"] { margin: 0.4em 0 !important; overflow-x: auto; ov
   body { font-size: 17px; }
 }
 @media (max-width: 520px) {
-  .analogy { grid-template-columns: minmax(0, 1fr); text-align: center; }
-  .analogy .arr { transform: rotate(90deg); }
-  .analogy .hd:nth-child(2) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }

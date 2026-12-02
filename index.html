@@ -129,9 +129,9 @@
 <!-- ======================= 4 ======================= -->
 <section class="s" id="eqm">
   <div class="col">
-    <div class="s-head"><span class="s-num">4</span><h2>A consistent Equilibrium Matching</h2></div>
-    <p>Equilibrium Matching (EqM) also learns a time-free field. It pairs the linear path with a shrunk target $c_s(x_1-x_0)$, where $c_s=(1-s)^\kappa$ makes the field vanish on the data. That target is no longer the velocity of the path, so the balance $\nabla\!\cdot(\nu b)=\mu_0-\mu_1$ is lost. The flow still reaches the data, but with the wrong weights.</p>
-    <p>BTM keeps the schedule inside the interpolant instead, $\alpha_s=(1-s)^{1+\kappa}$, and regresses on $\dot I_s$. The field still vanishes on the data, and the weights are exact for every $\kappa$. Drag $\kappa$:</p>
+    <div class="s-head"><span class="s-num">4</span><h2>Any schedule, exact weights</h2></div>
+    <p>The schedule $\alpha_s$ is a free design choice in BTM. With $\alpha_s=(1-s)^{1+\kappa}$ the learned field vanishes on the data, so samples come to rest by themselves, the property that makes Equilibrium Matching (EqM) attractive. Because BTM always regresses on the path velocity $\dot I_s$, the balance law $\nabla\!\cdot j=\mu_0-\mu_1$ holds for every $\kappa$, and every data point receives exactly its weight.</p>
+    <p>Drag $\kappa$ to see the exact BTM field next to the exact EqM field with the matching schedule $c_s=(1-s)^\kappa$:</p>
   </div>
   <div class="fig">
     <div class="controls"><label for="kappa">schedule exponent $\kappa$ <input type="range" id="kappa" min="0" max="0.9" step="0.1" value="0.8"></label><span class="chip num" id="kappa-val">κ = 0.8</span></div>
@@ -139,10 +139,10 @@
       <div class="panel"><h3>BTM loss</h3><div class="disk"><canvas id="eqm-btm" aria-label="Basins of the BTM field"></canvas></div><div class="bars" id="eqm-btm-bars"></div><p class="readout" id="eqm-btm-readout"></p></div>
       <div class="panel"><h3>EqM loss</h3><div class="disk"><canvas id="eqm-eqm" aria-label="Basins of the Equilibrium Matching field"></canvas></div><div class="bars" id="eqm-eqm-bars"></div><p class="readout" id="eqm-eqm-readout"></p></div>
     </div>
-    <p class="caption" style="text-align:center">Both fields are exact population minimisers of their loss, computed in your browser. Trained networks agree: at $\kappa=0.8$ the mass error is 0.003 for BTM and 0.105 for EqM (<code>scripts/fig3_basins.py</code>).</p>
+    <p class="caption" style="text-align:center">Both fields are exact population minimisers of their loss, computed in your browser. Bars: Gaussian mass of each basin; ticks: target weights.</p>
   </div>
   <div class="col">
-    <p>The fix costs nothing: same architecture, same training budget, same sampler. Only the regression target changes. On class-conditional ImageNet 256×256 it also improves sample quality:</p>
+    <p>The BTM loss drops into an existing time-free architecture unchanged: same network, same training budget, same sampler. On class-conditional ImageNet 256×256 with the EqM-XL/2 architecture:</p>
     <div class="stack">
       <figure class="img"><img src="img/imagenet_samples.jpg" alt="Ten class-conditional ImageNet samples: eagle, goldfish, bee-eater, green snake, crocodile, jay, newt, indigo bunting, axolotl, sea snake" width="1304" height="524"><figcaption>Curated samples, EqM-XL/2 architecture trained with the BTM loss.</figcaption></figure>
       <div class="tbl"><table class="cmp">
@@ -207,46 +207,6 @@
   </div>
 </section>
 
-<!-- ======================= Beckmann ======================= -->
-<section class="s" id="beckmann">
-  <div class="col">
-    <div class="s-head"><span class="s-num">7</span><h2>Why “Beckmann”</h2></div>
-    <p>In 1952 Martin Beckmann wrote optimal transport as a flux problem: find a current $j$ with $\nabla\cdot j=\mu_0-\mu_1$ and least total mass $\int|j|$, whose value is the Wasserstein-1 distance. BTM gives these static currents a dynamics. Benamou–Brenier turns Monge–Kantorovich transport into a time-dependent flow; following $b=j/\nu$ turns a Beckmann current into an autonomous one.</p>
-    <div class="eq">
-      <div class="analogy">
-        <span class="hd">Static</span><span class="hd"></span><span class="hd">Dynamic</span>
-        <span>Monge–Kantorovich transport</span><span class="arr">⟷</span><span>Benamou–Brenier (time-dependent flow)</span>
-        <span>Beckmann transportation</span><span class="arr">⟷</span><span class="ours">Beckmann Transport Models (autonomous flow)</span>
-      </div>
-    </div>
-    <p>The flow-matching current is admissible but not optimal. Its cost is bounded by the action of the original time-dependent flow:</p>
-    <div class="eq">$$W_1^2(\mu_0,\mu_1)\le\Big(\int|j_{\rm FM}|\,dx\Big)^2\le\int\frac{|j_{\rm FM}|^2}{\nu}\,dx\le\int_0^1\!\!\int|b_s|^2\,d\mu_s\,ds .$$</div>
-  </div>
-</section>
-
-<!-- ======================= Code ======================= -->
-<section class="s" id="code">
-  <div class="col">
-    <div class="s-head"><span class="s-num">8</span><h2>Code</h2></div>
-    <p>The repository has a self-contained <strong>2D tutorial notebook</strong> (BTM flow, the EqM comparison and flow-map BTM; a few minutes on a laptop CPU) and scripts that reproduce every low-dimensional figure of the paper. Both losses fit in a few lines of PyTorch:</p>
-<pre class="code"><span class="c"># BTM: the flow-matching loss, without time input</span>
-s = torch.rand(n, 1)
-I = alpha(s) * x0 + (1 - alpha(s)) * x1
-dI = dalpha(s) * (x0 - x1)                       <span class="c"># dI/ds</span>
-loss = ((b(I) - dI) ** 2).sum(1).mean()
-
-<span class="c"># Flow-map BTM: stop-gradient transport term + boundary term</span>
-out = T(I)
-<span class="k">with</span> torch.no_grad():
-    _, dT = torch.func.jvp(T, (I,), (dI,))       <span class="c"># dI . grad T(I)</span>
-    target = out + dT                            <span class="c"># stop-gradient target</span>
-transport = ((out - target) ** 2).sum(1).mean()
-boundary = ((T(x1) - x1) ** 2).sum(1).mean()     <span class="c"># T = id on the data</span>
-loss = transport + lam * boundary</pre>
-    <div class="links"><a class="btn" href="https://github.com/OWNER/beckmann-transport-models">GitHub repository</a><a class="btn ghost" href="https://github.com/OWNER/beckmann-transport-models/blob/main/notebooks/btm_tutorial.ipynb">Open the tutorial</a></div>
-  </div>
-</section>
-
 <!-- ======================= Follow-up ======================= -->
 <section class="s" id="followup">
   <div class="col">
@@ -261,7 +221,7 @@ loss = transport + lam * boundary</pre>
 <!-- ======================= Cite ======================= -->
 <section class="s" id="cite">
   <div class="col">
-    <div class="s-head"><span class="s-num">9</span><h2>Citation</h2></div>
+    <div class="s-head"><span class="s-num">7</span><h2>Citation</h2></div>
     <div class="bib">
 <pre class="code" id="bibtex">@inproceedings{lee2026beckmann,
   title     = {Beckmann Transport Models: From Autonomous Flows to One-Step Maps},
@@ -278,7 +238,7 @@ loss = transport + lam * boundary</pre>
 
 <footer>
   <div class="col">
-    <p>Beckmann Transport Models, NeurIPS 2026. Interactive figures compute the exact population fields for a Gaussian source and five weighted atoms directly in your browser. Beckmann, M. (1952), <em>A continuous model of transportation</em>, Econometrica 20(4).</p>
+    <p>Beckmann Transport Models, NeurIPS 2026. Interactive figures compute the exact population fields for a Gaussian source and five weighted atoms directly in your browser.</p>
   </div>
 </footer>
 </div>

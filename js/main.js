@@ -227,7 +227,7 @@
   }
 
   // =====================================================================
-  // 4. BTM vs EqM, kappa slider
+  // 4. Schedule exponent kappa: BTM and EqM exact fields side by side
   // =====================================================================
   function eqmSection() {
     const slider = $("kappa"), updB = makeBars($("eqm-btm-bars"), P0), updE = makeBars($("eqm-eqm-bars"), P0);
@@ -236,7 +236,7 @@
       v.ctx.fillStyle = C.bg; v.ctx.fillRect(0, 0, v.W, v.W);
       diskClip(v); drawBasins(v, B, 0.9); drawStreamlines(v, G, C.bg, 0.75, 14); diskOutline(v); drawAtoms(v, P0, false);
       upd(m); const e = mae(m, P0);
-      $(`${id}-readout`).innerHTML = `mass error <span class="chip ${e < 0.02 ? "good" : "bad"} num">MAE ${e.toFixed(3)}</span>`;
+      $(`${id}-readout`).innerHTML = `mean |μ<sub>0</sub>(B<sub>k</sub>) − p<sub>k</sub>| <span class="chip num">${e.toFixed(3)}</span>`;
       return m;
     }
     function render() {

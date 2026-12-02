@@ -105,7 +105,7 @@
   const cache = {};
   function grid(kind, par, p) {
     const key = `${kind}|${par}|${(p || P0).join(",")}`;
-    if (!cache[key]) cache[key] = new F.Grid(ATOMS, p || P0, kind, par, L + 0.3, kind === "eqm" ? 221 : 111); // EqM basins are thin slivers: finer grid
+    if (!cache[key]) cache[key] = new F.Grid(ATOMS, p || P0, kind, par, L + 0.3, 111);
     return cache[key];
   }
   const basinCache = new Map();
@@ -227,31 +227,6 @@
   }
 
   // =====================================================================
-  // 4. Schedule exponent kappa: BTM and EqM exact fields side by side
-  // =====================================================================
-  function eqmSection() {
-    const slider = $("kappa"), updB = makeBars($("eqm-btm-bars"), P0), updE = makeBars($("eqm-eqm-bars"), P0);
-    function panel(id, G, upd) {
-      const B = basins(G), v = setup($(id)), m = Array.from(B.mass);
-      v.ctx.fillStyle = C.bg; v.ctx.fillRect(0, 0, v.W, v.W);
-      diskClip(v); drawBasins(v, B, 0.9); drawStreamlines(v, G, C.bg, 0.75, 14); diskOutline(v); drawAtoms(v, P0, false);
-      upd(m); const e = mae(m, P0);
-      $(`${id}-readout`).innerHTML = `mean |μ<sub>0</sub>(B<sub>k</sub>) − p<sub>k</sub>| <span class="chip num">${e.toFixed(3)}</span>`;
-      return m;
-    }
-    function render() {
-      const k = +slider.value;
-      $("kappa-val").textContent = `κ = ${k.toFixed(1)}`;
-      panel("eqm-btm", grid("btm", 1 + k), updB);
-      const mE = panel("eqm-eqm", grid("eqm", k), updE);
-      window.__btm = Object.assign(window.__btm || {}, { eqmMasses: () => mE });
-    }
-    let pending = false;  // a new kappa costs ~1 s of exact-field work: coalesce drag events
-    slider.addEventListener("input", () => { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; render(); }); } });
-    render(); return render;
-  }
-
-  // =====================================================================
   // 5. Self-consistency: click to trace X_t(x) and its endpoint
   // =====================================================================
   function selfConsSection() {
@@ -337,7 +312,7 @@
   // ---------- boot ----------
   readColors();
   const renders = [];
-  const jobs = [hero, basinsSection, eqmSection, coulombSection, selfConsSection, iterSection];
+  const jobs = [hero, basinsSection, coulombSection, selfConsSection, iterSection];
   (function next(i) {   // build figures one by one so the page stays responsive
     if (i >= jobs.length) { window.__btm = Object.assign(window.__btm || {}, { ready: true }); return; }
     renders.push(jobs[i]()); setTimeout(() => next(i + 1), 0);

@@ -1,6 +1,5 @@
 // Exact population fields for mu_0 = N(0, I_2) and mu_1 = sum_j p_j delta_{a_j}  (port of btm/exact.py).
 // BTM:  j(x) = sum_j p_j (a_j - x) int alpha^{-3} phi((x - (1-alpha) a_j)/alpha) dalpha,  b = j / nu.
-// EqM:  minimiser of the Equilibrium-Matching loss with c_s = (1-s)^kappa (biased weights).
 // Coulomb (nu = 1): closed form, no training.
 (function () {
   "use strict";
@@ -12,7 +11,7 @@
   }
   const ALPHA = TAU.map(Math.exp);
 
-  // Field at (x, y). kind: "btm" (a = schedule exponent, sets speed only), "eqm" (kappa), "coulomb".
+  // Field at (x, y). kind: "btm" (par = schedule exponent a, sets speed only) or "coulomb".
   function field(x, y, atoms, p, kind, par) {
     const J = atoms.length;
     if (kind === "coulomb") {
@@ -24,7 +23,7 @@
       }
       return [bx / (2 * Math.PI), by / (2 * Math.PI)];
     }
-    const a = kind === "btm" ? (par || 1) : 1, kap = kind === "eqm" ? par : 0;
+    const a = par || 1;
     const lk = new Float64Array(J * K);
     let mx = -Infinity;
     for (let j = 0; j < J; j++) {
@@ -38,8 +37,7 @@
     for (let j = 0; j < J; j++) {
       for (let k = 0; k < K; k++) {
         const e = Math.exp(lk[j * K + k] - mx), t = TAU[k];
-        if (kind === "eqm") { num[j] += e * Math.exp(kap * t); den += e * Math.exp(t); }
-        else { num[j] += e; den += e * Math.exp(t / a) / a; }
+        num[j] += e; den += e * Math.exp(t / a) / a;
       }
     }
     let bx = 0, by = 0;

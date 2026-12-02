@@ -54,6 +54,12 @@
     }
     this.L = L; this.n = n; this.h = h; this.bx = bx; this.by = by; this.atoms = atoms; this.p = p; this.kind = kind; this.par = par;
   }
+  // Rebuild a grid from pre-saved arrays (data/precomputed.js) without recomputing the field.
+  Grid.fromArrays = function (atoms, p, kind, par, L, n, bx, by) {
+    const g = Object.create(Grid.prototype);
+    Object.assign(g, { atoms, p, kind, par, L, n, h: (2 * L) / (n - 1), bx, by });
+    return g;
+  };
   Grid.prototype.at = function (x, y) {
     if (Math.abs(x) > this.L || Math.abs(y) > this.L) return field(x, y, this.atoms, this.p, this.kind, this.par);
     const n = this.n, u = Math.min(Math.max((x + this.L) / this.h, 0), n - 1.001);

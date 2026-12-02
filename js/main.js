@@ -1,4 +1,5 @@
-// Interactive figures. Every field is the exact population field from field.js; nothing is trained here.
+// Interactive figures. Fields, basins and streamlines are pre-saved in data/precomputed.js
+// (tools/build_data.py), so opening the page only draws; nothing heavy runs in the browser.
 (function () {
   "use strict";
   const F = window.BTMField;
@@ -60,19 +61,16 @@
     v.ctx.imageSmoothingEnabled = true;
     const px = (L - B.R) * v.s; v.ctx.drawImage(off, px, px, 2 * B.R * v.s, 2 * B.R * v.s);
   }
-  function drawStreamlines(v, G, color, alpha, n) {
+  function drawStreamlines(v, lines, color, alpha) {
     const c = v.ctx; c.strokeStyle = color; c.globalAlpha = alpha; c.lineWidth = 0.9 * v.dpr;
-    for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) {
-      const x0 = -RDISK + (2 * RDISK * (k + 0.5)) / n, y0 = -RDISK + (2 * RDISK * (i + 0.5)) / n;
-      if (Math.hypot(x0, y0) > RDISK - 0.05) continue;
-      const path = [[x0, y0]]; G.endpoint(x0, y0, path);
-      const len = Math.min(path.length, 90);
-      c.beginPath(); c.moveTo(v.X(x0), v.Y(y0));
-      for (let q = 1; q < len; q++) c.lineTo(v.X(path[q][0]), v.Y(path[q][1]));
+    for (const f of lines) {
+      const n = f.length / 2;
+      c.beginPath(); c.moveTo(v.X(f[0]), v.Y(f[1]));
+      for (let q = 1; q < n; q++) c.lineTo(v.X(f[2 * q]), v.Y(f[2 * q + 1]));
       c.stroke();
-      if (len > 30) { // arrow head at the middle of the drawn segment
-        const a = path[Math.floor(len / 2) - 2], b = path[Math.floor(len / 2)];
-        const ang = Math.atan2(-(b[1] - a[1]), b[0] - a[0]), hx = v.X(b[0]), hy = v.Y(b[1]), r = 4 * v.dpr;
+      if (n > 10) { // arrow head half way along
+        const m = Math.floor(n / 2), ax = f[2 * m - 2], ay = f[2 * m - 1], bx = f[2 * m], by = f[2 * m + 1];
+        const ang = Math.atan2(-(by - ay), bx - ax), hx = v.X(bx), hy = v.Y(by), r = 4 * v.dpr;
         c.beginPath(); c.moveTo(hx - r * Math.cos(ang - 0.5), hy - r * Math.sin(ang - 0.5)); c.lineTo(hx, hy);
         c.lineTo(hx - r * Math.cos(ang + 0.5), hy - r * Math.sin(ang + 0.5)); c.stroke();
       }
@@ -101,21 +99,21 @@
   }
   const mae = (m, p) => m.reduce((s, v, j) => s + Math.abs(v - p[j]), 0) / p.length;
 
-  // ---------- cached exact fields ----------
-  const cache = {};
-  function grid(kind, par, p) {
-    const key = `${kind}|${par}|${(p || P0).join(",")}`;
-    if (!cache[key]) cache[key] = new F.Grid(ATOMS, p || P0, kind, par, L + 0.3, 111);
-    return cache[key];
+  // ---------- pre-saved fields ----------
+  const D = window.BTM_DATA;
+  const unb64 = (str, T) => { const b = atob(str), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
+  const fieldCache = {};
+  function saved(name) {   // { lab, mass, m, R, lines, p }
+    if (!fieldCache[name]) { const e = D.fields[name]; fieldCache[name] = Object.assign({}, e, { lab: unb64(e.lab, Int8Array) }); }
+    return fieldCache[name];
   }
-  const basinCache = new Map();
-  function basins(G) { if (!basinCache.has(G)) basinCache.set(G, G.basins(L, 170)); return basinCache.get(G); }
+  const G0 = F.Grid.fromArrays(ATOMS, P0, "btm", 1, D.grid.L, D.grid.n, unb64(D.grid.bx, Float32Array), unb64(D.grid.by, Float32Array));
 
   // =====================================================================
   // HERO: particles follow the exact BTM field (alpha_s = 1 - s) and freeze on the atoms.
   // =====================================================================
   function hero() {
-    const canvas = $("hero"), G = grid("btm", 1), N = 2000;
+    const canvas = $("hero"), G = G0, N = 1200;
     const upd = makeBars($("hero-bars"), P0);
     let v, bgLayer, parts, counts, done, t0, raf;
     const randn = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
@@ -124,7 +122,7 @@
       bgLayer = document.createElement("canvas"); bgLayer.width = v.W; bgLayer.height = v.W;
       const keep = v.ctx; v.ctx = bgLayer.getContext("2d");
       v.ctx.fillStyle = C.bg; v.ctx.fillRect(0, 0, v.W, v.W);
-      diskClip(v); drawStreamlines(v, G, C.ink, 0.11, 18); diskOutline(v);
+      diskClip(v); drawStreamlines(v, saved("paper").lines, C.ink, 0.11); diskOutline(v);
       v.ctx = keep;
     }
     function reset() {
@@ -134,9 +132,9 @@
     function step() {
       for (const q of parts) {
         if (q.j >= 0) continue;
-                const b = G.at(q.x, q.y); q.x += 0.007 * b[0]; q.y += 0.007 * b[1];
+        const b = G.at(q.x, q.y); q.x += 0.02 * b[0]; q.y += 0.02 * b[1];
         for (let j = 0; j < 5; j++) {
-          if ((q.x - ATOMS[j][0]) ** 2 + (q.y - ATOMS[j][1]) ** 2 < 0.0025) { q.j = j; counts[j]++; done++; break; }
+          if ((q.x - ATOMS[j][0]) ** 2 + (q.y - ATOMS[j][1]) ** 2 < 0.004) { q.j = j; counts[j]++; done++; break; }
         }
         if (Math.abs(q.x) > 8 || Math.abs(q.y) > 8) { q.j = 9; done++; }
       }
@@ -156,7 +154,7 @@
     }
     let finishedAt = 0;
     function frame(now) {
-      if (done < N && now - t0 < 16000) step();
+      if (done < N && now - t0 < 6000) step();
       else if (!finishedAt) finishedAt = now;
       else if (now - finishedAt > 2500) { reset(); finishedAt = 0; }
       draw(); raf = requestAnimationFrame(frame);
@@ -168,44 +166,32 @@
   }
 
   // =====================================================================
-  // 2. Basins with adjustable weights
+  // 2. Basins for a few pre-saved weight presets
   // =====================================================================
   function basinsSection() {
-    const canvas = $("basins"), readout = $("basins-readout"), sl = $("weight-sliders");
-    let p = P0.slice(), G, B, upd = makeBars($("basins-bars"), p), hover = -1;
-    const raw = P0.map((x) => x * 100);
-    sl.innerHTML = "";
-    const inputs = P0.map((pj, j) => {
-      const lab = document.createElement("label");
-      lab.innerHTML = `<span><span class="sw" style="background:${C.atoms[j]}"></span>a<sub>${j + 1}</sub></span><input type="range" id="w${j}" min="5" max="60" step="1" value="${raw[j]}" aria-label="weight of atom ${j + 1}"><span class="num"></span>`;
-      sl.appendChild(lab); return lab;
-    });
-    function compute() {
-      const tot = raw.reduce((a, b) => a + b, 0); p = raw.map((r) => r / tot);
-      inputs.forEach((lab, j) => { lab.querySelector(".num").textContent = p[j].toFixed(2); lab.querySelector(".sw").style.background = C.atoms[j]; });
-      G = grid("btm", 1, p); B = basins(G);
-    }
+    const canvas = $("basins"), readout = $("basins-readout"), btns = Array.from(document.querySelectorAll("#preset-seg button"));
+    let B = saved("paper"), hover = -1;
+    const upd = makeBars($("basins-bars"), B.p);
     function render() {
       const v = setup(canvas); v.ctx.fillStyle = C.bg; v.ctx.fillRect(0, 0, v.W, v.W);
-      diskClip(v); drawBasins(v, B, 1); drawStreamlines(v, G, C.bg, 0.75, 15); diskOutline(v); drawAtoms(v, p, false);
-      upd(Array.from(B.mass), p);
-      if (hover >= 0) readout.innerHTML = `Basin of a<sub>${hover + 1}</sub>: noise mass μ<sub>0</sub>(B) = <strong>${B.mass[hover].toFixed(3)}</strong>, weight p = <strong>${p[hover].toFixed(3)}</strong>`;
-      else readout.innerHTML = `Mean |μ<sub>0</sub>(B<sub>k</sub>) − p<sub>k</sub>| = ${mae(Array.from(B.mass), p).toFixed(3)} (grid resolution). Hover a basin to compare.`;
+      diskClip(v); drawBasins(v, B, 1); drawStreamlines(v, B.lines, C.bg, 0.75); diskOutline(v); drawAtoms(v, B.p, false);
+      upd(B.mass, B.p);
+      readout.innerHTML = hover >= 0
+        ? `The basin of a<sub>${hover + 1}</sub> holds a noise mass of <strong>${B.mass[hover].toFixed(3)}</strong>, and the weight of a<sub>${hover + 1}</sub> is <strong>${B.p[hover].toFixed(2)}</strong>.`
+        : "Hover over a basin to compare its noise mass with the weight of its data point.";
     }
-    let pending = false;
-    inputs.forEach((lab, j) => lab.querySelector("input").addEventListener("input", (e) => {
-      raw[j] = +e.target.value;
-      if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; compute(); render(); }); }
+    btns.forEach((b) => b.addEventListener("click", () => {
+      btns.forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+      B = saved(b.dataset.preset); render();
     }));
-    $("reset-weights").addEventListener("click", () => { P0.forEach((x, j) => { raw[j] = x * 100; inputs[j].querySelector("input").value = raw[j]; }); compute(); render(); });
     canvas.addEventListener("mousemove", (e) => {
       const [x, y] = toWorld(canvas, e), m = B.m, k = Math.floor(((x + B.R) / (2 * B.R)) * m), i = Math.floor(((B.R - y) / (2 * B.R)) * m);
       const j = Math.hypot(x, y) < RDISK && k >= 0 && k < m && i >= 0 && i < m ? B.lab[i * m + k] : -1;
       if (j !== hover) { hover = j; render(); }
     });
     canvas.addEventListener("mouseleave", () => { hover = -1; render(); });
-    compute(); render();
-    window.__btm = Object.assign(window.__btm || {}, { basinMasses: () => Array.from(B.mass), weights: () => p });
+    render();
+    window.__btm = Object.assign(window.__btm || {}, { basinMasses: () => B.mass, weights: () => B.p });
     return render;
   }
 
@@ -213,14 +199,14 @@
   // 3. Coulomb vs BTM
   // =====================================================================
   function coulombSection() {
-    const pairs = [["coulomb", "coulomb", 0], ["btm-side", "btm", 1]];
+    const pairs = [["coulomb", "coulomb"], ["btm-side", "paper"]];
     function render() {
-      for (const [id, kind, par] of pairs) {
-        const G = grid(kind, par), B = basins(G), v = setup($(id));
+      for (const [id, name] of pairs) {
+        const B = saved(name), v = setup($(id));
         v.ctx.fillStyle = C.bg; v.ctx.fillRect(0, 0, v.W, v.W);
-        diskClip(v); drawBasins(v, B, 0.85); drawStreamlines(v, G, C.bg, 0.8, 16); diskOutline(v); drawAtoms(v, P0, false);
-        $(`${id}-readout`).innerHTML = `basin masses ${Array.from(B.mass).map((m) => m.toFixed(2)).join(" · ")}<br>weights ${P0.map((m) => m.toFixed(2)).join(" · ")}`;
-        if (kind === "coulomb") window.__btm = Object.assign(window.__btm || {}, { coulombMasses: () => Array.from(B.mass) });
+        diskClip(v); drawBasins(v, B, 0.85); drawStreamlines(v, B.lines, C.bg, 0.8); diskOutline(v); drawAtoms(v, P0, false);
+        $(`${id}-readout`).innerHTML = `basin masses ${B.mass.map((m) => m.toFixed(2)).join(" · ")}<br>weights ${P0.map((m) => m.toFixed(2)).join(" · ")}`;
+        if (name === "coulomb") window.__btm = Object.assign(window.__btm || {}, { coulombMasses: () => B.mass });
       }
     }
     render(); return render;
@@ -230,11 +216,11 @@
   // 5. Self-consistency: click to trace X_t(x) and its endpoint
   // =====================================================================
   function selfConsSection() {
-    const canvas = $("selfcons"), G = grid("btm", 1), B = basins(G);
+    const canvas = $("selfcons"), G = G0, B = saved("paper");
     let start = [-1.56, 2.01];
     function render() {
       const v = setup(canvas), c = v.ctx; c.fillStyle = C.bg; c.fillRect(0, 0, v.W, v.W);
-      diskClip(v); drawBasins(v, B, 0.35); drawStreamlines(v, G, C.ink, 0.16, 17); diskOutline(v); drawAtoms(v, P0, false);
+      diskClip(v); drawBasins(v, B, 0.35); drawStreamlines(v, B.lines, C.ink, 0.16); diskOutline(v); drawAtoms(v, P0, false);
       const path = [start.slice()], j = G.endpoint(start[0], start[1], path);
       c.strokeStyle = C.rust; c.lineWidth = 3 * v.dpr; c.lineCap = "round"; c.beginPath();
       path.forEach((q, i) => (i ? c.lineTo(v.X(q[0]), v.Y(q[1])) : c.moveTo(v.X(q[0]), v.Y(q[1])))); c.stroke();
@@ -248,8 +234,8 @@
       mark(path[0], "x", 9);
       if (n > 12) { mark(path[Math.floor(n / 3)], "X(t₁)", 9); mark(path[Math.floor((2 * n) / 3)], "X(t₂)", 9); }
       $("selfcons-readout").innerHTML = j >= 0
-        ? `T(x) = T(X<sub>t₁</sub>) = T(X<sub>t₂</sub>) = <strong style="color:${C.atoms[j]}">a<sub>${j + 1}</sub></strong>. Click elsewhere to try another start.`
-        : "This start sits on a separatrix (a basin boundary). Click elsewhere.";
+        ? `All three points end up at <strong style="color:${C.atoms[j]}">a<sub>${j + 1}</sub></strong>. Click somewhere else to try another start.`
+        : "This start sits right on a basin boundary. Click somewhere else.";
     }
     canvas.addEventListener("click", (e) => { const w = toWorld(canvas, e); if (Math.hypot(w[0], w[1]) < RDISK) { start = w; render(); } });
     canvas.addEventListener("keydown", (e) => {
@@ -312,11 +298,8 @@
   // ---------- boot ----------
   readColors();
   const renders = [];
-  const jobs = [hero, basinsSection, coulombSection, selfConsSection, iterSection];
-  (function next(i) {   // build figures one by one so the page stays responsive
-    if (i >= jobs.length) { window.__btm = Object.assign(window.__btm || {}, { ready: true }); return; }
-    renders.push(jobs[i]()); setTimeout(() => next(i + 1), 0);
-  })(0);
+  for (const f of [hero, basinsSection, coulombSection, selfConsSection, iterSection]) renders.push(f());
+  window.__btm = Object.assign(window.__btm || {}, { ready: true });
   const rerender = () => { readColors(); renders.forEach((r) => r && r()); };
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rerender);
   new MutationObserver(rerender).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
